@@ -113,7 +113,7 @@
   "homepage": "https://github.com/decaf-ts/for-testing#readme",
   "dependencies": {
     "@decaf-ts/logging": "^0.30.3",
-    "@decaf-ts/utils": "^2.0.6",
+    "@decaf-ts/utils": "^2.3.0",
     "commander": "^13.1.0",
     "styled-string-builder": "latest",
     "@types/jest": "^30.0.0",
@@ -158,19 +158,20 @@
     "vitest": "^5.1.0"
   },
   "overrides": {
+    "cross-spawn": "^7.1.2",
     "jest": "$jest",
     "open": "^11.0.0",
     "eslint": {
-      "minimatch": "^11.0.5"
+      "minimatch": "^11.0.10"
     },
     "dpdm": {
-      "glob": "^14.0.4",
-      "minimatch": "^11.0.5"
+      "glob": "^14.0.7",
+      "minimatch": "^11.0.10"
     },
-    "glob": "^14.0.4",
-    "minimatch": "^11.0.5",
+    "glob": "^14.0.7",
+    "minimatch": "^11.0.10",
     "typescript-eslint": {
-      "minimatch": "^11.0.5"
+      "minimatch": "^11.0.10"
     }
   }
 }
