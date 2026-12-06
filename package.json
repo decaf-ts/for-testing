@@ -112,7 +112,7 @@
   },
   "homepage": "https://github.com/decaf-ts/for-testing#readme",
   "dependencies": {
-    "@decaf-ts/logging": "^0.30.3",
+    "@decaf-ts/logging": "^1.0.0",
     "@decaf-ts/utils": "^2.3.0",
     "commander": "^13.1.0",
     "styled-string-builder": "latest",
@@ -172,6 +172,8 @@
     "minimatch": "^11.0.10",
     "typescript-eslint": {
       "minimatch": "^11.0.10"
-    }
+    },
+    "@decaf-ts/logging": "$@decaf-ts/logging",
+    "@decaf-ts/utils": "$@decaf-ts/utils"
   }
 }
