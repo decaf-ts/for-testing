@@ -263,27 +263,34 @@ import { runJestXrayTeardown, runJestAgileTestTeardown } from "@decaf-ts/for-tes
 process.env.ENABLE_XRAY_REPORT = "true";
 await runJestXrayTeardown();
 
-// AgileTest: the upload is skipped without AGILETEST_HOST/AGILETEST_EMAIL/AGILETEST_API_TOKEN
+// AgileTest: the teardown only runs when ENABLE_AGILETEST_REPORT === "true"
+process.env.ENABLE_AGILETEST_REPORT = "true";
 await runJestAgileTestTeardown();
 ```
 
 Both teardowns read the JUnit report (`JUNIT_PATH`) and the evidence root
-(`ASSETS__PATH`/`TEST_REPORTER_STORAGE_PATH`), and always write the import payload locally
-(`workdocs/reports/evidences/tests/xray.json` / `agiletest.json`); the upload only happens
-when the respective credentials are configured.
+(`ASSETS__PATH`/`TEST_REPORTER_STORAGE_PATH`), and—once their flag is enabled—write the import
+payload locally (`workdocs/reports/evidences/tests/xray.json` / `agiletest.json`); the upload
+only happens when the respective credentials are configured. A disabled flag skips the whole
+teardown, including the local payload.
 
 #### UI toolkit surface
 
+UI helpers are available only through the `@decaf-ts/for-testing/ui` subpath (the package root
+does not export a `ui` namespace):
+
 ```typescript
-import { ui } from "@decaf-ts/for-testing";
-import * as ui from "@decaf-ts/for-testing/ui";
+import {
+  StoryboardRunner,
+  applyStoryboardAction,
+  type StoryboardConfig,
+  type StoryboardScenario,
+} from "@decaf-ts/for-testing/ui";
 ```
 
-Both import paths resolve to the same module. No UI helpers exist yet; the surface is stable,
-so helpers added later become available through both paths without a breaking change.
-
-
-
+The subpath exports the Playwright screenshot/guide runner (`StoryboardRunner`, which owns
+isolated browser contexts, screenshots and the Markdown guide) and the standalone flow runner
+described below.
 
 #### Standalone Storyboard workflows
 
@@ -336,3 +343,22 @@ Use `new StoryboardRunner(config).runWithPage(page)` for existing screenshot
 storyboards; it retains isolated contexts, screenshots, and guide generation.
 Workflow definitions must use `runScenario` explicitly, so the screenshot runner
 cannot silently discard their flow.
+
+#### FAQ and known issues
+
+- **Why does `import { ui } from "@decaf-ts/for-testing"` fail?** The root entry point exports
+  only the backend toolkit. Import UI helpers from `@decaf-ts/for-testing/ui` instead.
+- **`frontendTest` / `backendTest` / `expectReport` are not exported.** The Playwright reported
+  fixtures are not part of the published 1.4.0 package; a project builds them with a local
+  harness (for example `for-angular/tests/playwright/graph/graph-reported-harness.ts`) on top of
+  Playwright's own `test`/`expect`. Use `@decaf-ts/for-testing/ui` for storyboards/workflows.
+- **The Xray teardown is skipped with no error.** Check that `ENABLE_XRAY_REPORT=true` is set
+  (and `ENABLE_AGILETEST_REPORT=true` for AgileTest); the flags are exact string comparisons.
+- **Xray upload does not correlate a non-`PTP-` id.** `TEST_KEY_PATTERN` in
+  `src/testImporter.ts` is still `/PTP-\d+/i`. The local payload and evidence are still built;
+  report the upstream gap rather than inventing a `PTP-` id.
+- **Which test API should new tests use?** Prefer the reported-testing surface
+  (`it` / `it.report`, `expect(actual).referredToAs(...).to.*`); the legacy
+  `itReportsOnFailure` / `ReportExpect` helpers remain supported and deprecated.
+- **Storyboard workflow exits before its first task.** `StoryboardRunner.runScenario` requires
+  `scenario.flow`; plain screenshot definitions must use `new StoryboardRunner(config).runWithPage(page)`.

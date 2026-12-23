@@ -28,35 +28,34 @@ The backend toolkit is the default export of the package root:
 - `JestPerformanceRunner` — runs performance scenarios and reports phase tables and charts.
 - post-test import pipeline — `runJestXrayTeardown` / `runJestAgileTestTeardown` convert the
   JUnit report and evidence directories into Xray and AgileTest import payloads, and the decaf
-  CLI module exposes the same engine as `decaf test report xray|agiletest`; the Xray teardown
-  is gated by `ENABLE_XRAY_REPORT`, the AgileTest payload is always written locally, and
-  uploads only happen when the respective credentials are configured.
+  CLI module exposes the same engine as `decaf test report xray|agiletest`. Both teardowns are
+  gated by their own environment flag (`ENABLE_XRAY_REPORT` / `ENABLE_AGILETEST_REPORT`, each
+  must be `"true"`); once enabled, the import payload is always written locally and the upload
+  only happens when the respective provider credentials are configured.
 
-UI-specific helpers are grouped under the `ui` namespace, exported both as the `ui` named
-export of the package root and as the `@decaf-ts/for-testing/ui` subpath. No UI helpers exist
-yet, so that surface is intentionally minimal but stable for future browser and component helpers.
+UI helpers live under the `@decaf-ts/for-testing/ui` subpath and are **not** re-exported from
+the package root. That surface currently provides the Playwright screenshot storyboard
+(`StoryboardRunner`, `StoryboardScenario`, `StoryboardConfig`, `applyStoryboardAction`) and the
+framework-agnostic `StoryboardFlow` workflow graph (`runStoryboardFlow`, `validateStoryboardFlow`,
+`StoryboardFlow`, `StoryboardFlowContext`, etc.).
 
 ```typescript
-// backend toolkit (default)
+// backend toolkit (package root)
 import { TestReporter, itReportsOnFailure } from "@decaf-ts/for-testing";
 
-// UI toolkit (named namespace)
-import { ui } from "@decaf-ts/for-testing";
-import * as ui from "@decaf-ts/for-testing/ui";
+// UI toolkit (subpath only)
+import { StoryboardRunner, type StoryboardScenario } from "@decaf-ts/for-testing/ui";
 ```
 
 #### Migrating from `@decaf-ts/utils/tests`
 
-`@decaf-ts/utils/tests` remains published, so nothing forces an immediate migration. When you are ready:
+`@decaf-ts/utils` no longer exports a `tests` subpath; the backend testing toolkit now lives
+only here. To migrate:
 
-1. Install the new package (`npm install --save-dev @decaf-ts/for-testing`) and rewrite the
-   imports: `@decaf-ts/utils/tests` → `@decaf-ts/for-testing`. The backend export surface
+1. Install the package (`npm install --save-dev @decaf-ts/for-testing`) and rewrite imports
+   from `@decaf-ts/utils/tests` to `@decaf-ts/for-testing`. The backend export surface
    (`TestReporter`, the jest helpers, `ConsumerRunner`-based orchestration, the performance
-   runner and the teardowns) is unchanged — only the import path moved.
-2. Optionally adopt the new surfaces this package adds: the `ui` namespace and
-   `@decaf-ts/for-testing/ui` subpath (reserved, currently empty but stable), the
-   `VERSION` / `COMMIT` / `FULL_VERSION` / `PACKAGE_NAME` build constants, and the
-   reported-testing API (`it` / `it.report`, `expect`) described above. The same reported
-   API is backported verbatim into the `@decaf-ts/utils/tests` subpath; that subpath carries
-   no `utils -> testing` dependency edge, and `@decaf-ts/for-testing` additionally provides
-   the provider teardowns and the `decaf test report` CLI.
+   runner and the teardowns) is otherwise unchanged.
+2. Adopt the surfaces this package adds: the `@decaf-ts/for-testing/ui` subpath (storyboard and
+   `StoryboardFlow`), the `VERSION` / `COMMIT` / `FULL_VERSION` / `PACKAGE_NAME` build
+   constants, and the reported-testing API (`it` / `it.report`, `expect`) described above.
