@@ -24,11 +24,13 @@ npm install --save-dev @decaf-ts/for-testing
 Requires Node >= 20 and npm >= 10. The package ships ESM and CJS builds from the package root,
 plus the `./ui` subpath for the UI testing surface.
 
-The reporting integrations `jest-html-reporters`, `json2md` and `chartjs-node-canvas` are
-declared as optional peer dependencies: they are only needed when you use the corresponding
-reporter features (HTML evidence rendering, markdown tables, charts). When a feature runs
-without its dependency available, the reporter installs it on demand at runtime, so a plain
-install works without pre-declaring anything.
+The package declares ten runtime `dependencies` and five optional `peerDependencies`
+(`@playwright/test`, `chartjs-node-canvas`, `json2md`, `playwright`, `vitest`); the Dependencies
+section in the Description lists every package with its role and optionality. The reporting
+integrations `jest-html-reporters`, `json2md` and `chartjs-node-canvas` are only needed when you
+use the corresponding reporter features (HTML evidence rendering, markdown tables, charts). When a
+feature runs without its optional dependency available, the reporter installs it on demand at
+runtime, so a plain install works without pre-declaring anything.
 
 #### Backend toolkit examples
 
@@ -355,8 +357,12 @@ cannot silently discard their flow.
 - **The Xray teardown is skipped with no error.** Check that `ENABLE_XRAY_REPORT=true` is set
   (and `ENABLE_AGILETEST_REPORT=true` for AgileTest); the flags are exact string comparisons.
 - **Xray upload does not correlate a non-`PTP-` id.** `TEST_KEY_PATTERN` in
-  `src/testImporter.ts` is still `/PTP-\d+/i`. The local payload and evidence are still built;
-  report the upstream gap rather than inventing a `PTP-` id.
+  `src/importer/constants.ts` (re-exported through the `src/testImporter.ts` barrel) is still
+  `/PTP-\d+/i`. The local payload and evidence are still built; report the upstream gap rather
+  than inventing a `PTP-` id.
+- **`src/jestTestImporter.ts` import fails.** The deprecated, unreachable shim was removed when
+  the importer was split into `src/importer/`. Import the importer from the package root or from
+  `src/testImporter.ts`, which re-exports `./importer`.
 - **Which test API should new tests use?** Prefer the reported-testing surface
   (`it` / `it.report`, `expect(actual).referredToAs(...).to.*`); the legacy
   `itReportsOnFailure` / `ReportExpect` helpers remain supported and deprecated.

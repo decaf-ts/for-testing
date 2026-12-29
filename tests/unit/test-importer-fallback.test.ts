@@ -138,12 +138,26 @@ describe("JUnit XML fallback parsing", () => {
   });
 
   it("keeps the module free of any fast-xml-parser import or parser type", () => {
-    const sourcePath = path.resolve(__dirname, "../../src/testImporter.ts");
-    const source = fs.readFileSync(sourcePath, "utf8");
+    const collectSources = (dir: string): string[] =>
+      fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+        const entryPath = path.join(dir, entry.name);
+        if (entry.isDirectory()) return collectSources(entryPath);
+        return entry.name.endsWith(".ts") ? [entryPath] : [];
+      });
 
-    expect(source).not.toContain("fast-xml-parser");
-    expect(source).not.toContain("loadXmlParser");
-    expect(source).not.toMatch(/\bXmlParser\b/);
+    const sourcePaths = [
+      path.resolve(__dirname, "../../src/testImporter.ts"),
+      ...collectSources(path.resolve(__dirname, "../../src/importer")),
+    ];
+    expect(sourcePaths.length).toBeGreaterThan(1);
+
+    for (const sourcePath of sourcePaths) {
+      const source = fs.readFileSync(sourcePath, "utf8");
+
+      expect(source).not.toContain("fast-xml-parser");
+      expect(source).not.toContain("loadXmlParser");
+      expect(source).not.toMatch(/\bXmlParser\b/);
+    }
 
     const packageJson = fs.readFileSync(
       path.resolve(__dirname, "../../package.json"),
