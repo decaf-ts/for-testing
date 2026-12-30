@@ -58,38 +58,96 @@ The backend toolkit is the default export of the package root:
 - `JestPerformanceRunner` — runs performance scenarios and reports phase tables and charts.
 - post-test import pipeline — `runJestXrayTeardown` / `runJestAgileTestTeardown` convert the
   JUnit report and evidence directories into Xray and AgileTest import payloads, and the decaf
-  CLI module exposes the same engine as `decaf test report xray|agiletest`; the Xray teardown
-  is gated by `ENABLE_XRAY_REPORT`, the AgileTest payload is always written locally, and
-  uploads only happen when the respective credentials are configured.
+  CLI module exposes the same engine as `decaf test report xray|agiletest`. Both teardowns are
+  gated by their own environment flag (`ENABLE_XRAY_REPORT` / `ENABLE_AGILETEST_REPORT`, each
+  must be `"true"`); once enabled, the import payload is always written locally and the upload
+  only happens when the respective provider credentials are configured.
 
-UI-specific helpers are grouped under the `ui` namespace, exported both as the `ui` named
-export of the package root and as the `@decaf-ts/for-testing/ui` subpath. No UI helpers exist
-yet, so that surface is intentionally minimal but stable for future browser and component helpers.
+UI helpers live under the `@decaf-ts/for-testing/ui` subpath and are **not** re-exported from
+the package root. That surface currently provides the Playwright screenshot storyboard
+(`StoryboardRunner`, `StoryboardScenario`, `StoryboardConfig`, `applyStoryboardAction`) and the
+framework-agnostic `StoryboardFlow` workflow graph (`runStoryboardFlow`, `validateStoryboardFlow`,
+`StoryboardFlow`, `StoryboardFlowContext`, etc.).
 
 ```typescript
-// backend toolkit (default)
+// backend toolkit (package root)
 import { TestReporter, itReportsOnFailure } from "@decaf-ts/for-testing";
 
-// UI toolkit (named namespace)
-import { ui } from "@decaf-ts/for-testing";
-import * as ui from "@decaf-ts/for-testing/ui";
+// UI toolkit (subpath only)
+import { StoryboardRunner, type StoryboardScenario } from "@decaf-ts/for-testing/ui";
 ```
+
+#### Module structure
+
+The source tree is split by responsibility while keeping the published entry points and export
+surface unchanged (34 root exports, 39 importer type+value exports):
+
+- `src/index.ts` — backend toolkit entry point (`@decaf-ts/for-testing`); re-exports the reporter,
+  helpers, runners and teardowns, plus the `VERSION` / `COMMIT` / `FULL_VERSION` / `PACKAGE_NAME`
+  build constants.
+- `src/ui/` — UI testing surface exposed only through the `@decaf-ts/for-testing/ui` subpath
+  (`index.ts`, `storyboard.ts`, `storyboard-flow.ts`).
+- `src/importer/` — framework-agnostic JUnit/evidence importer split into focused modules:
+  - `mime.ts` — `MIME_MAP` extension-to-content-type lookup
+  - `constants.ts` — test/step/precondition key patterns, evidence limits, default paths,
+    response filename
+  - `types.ts` — evidence, execution and import-payload types
+  - `keys.ts` — key extraction, normalization and shortening helpers
+  - `evidence.ts` — evidence file/directory collection and asset buckets
+  - `junit.ts` — JUnit XML parsing and test-case status mapping
+  - `index.ts` — barrel re-exporting the complete importer surface
+- `src/testImporter.ts` — thin re-export barrel over `./importer` that preserves the historical
+  importer module path and its `@module for-testing/testImporter` JSDoc header.
+- `src/jestTestImporter.ts` — removed. It was a deprecated, unreachable compatibility shim; import
+  from `@decaf-ts/for-testing` or the `testImporter` barrel instead.
+
+The legacy `itReportsOnFailure` and `ReportExpect` helpers remain exported and deprecated in favor
+of `it.report(name, fn)` and the chainable `expect(actual).referredToAs(...).to.*` API.
+
+#### Dependencies
+
+`@decaf-ts/for-testing` declares ten runtime `dependencies` and five `peerDependencies` in
+`package.json`. All five peers are marked optional in `peerDependenciesMeta`; `jest` and
+`jest-html-reporters` are also listed there as optional even though they are installed as runtime
+dependencies.
+
+Runtime dependencies:
+
+| Package | Role / rationale |
+| --- | --- |
+| `@decaf-ts/logging` | Required. Provides `sf` (string formatting) and `style` helpers used by reporter utilities and the JUnit importer. |
+| `@decaf-ts/utils` | Required. Shared decaf-ts helpers used by the toolkit and the UI storyboard surface. |
+| `commander` | Required. Builds the `decaf test report xray\|agiletest` CLI commands exposed by the decaf CLI module. |
+| `styled-string-builder` | Required. Styled string output helper used by the reporter utilities. |
+| `@types/jest` | Required (type-only). Ambient Jest types needed to compile the Jest helpers, tests and public TypeScript signatures. |
+| `jest` | Runtime dependency, marked optional in `peerDependenciesMeta`. Host runner for the Jest framework adapter, the Jest helpers and the package's Jest-based test scripts. |
+| `jest-html-reporters` | Runtime dependency, marked optional in `peerDependenciesMeta`. HTML evidence/reporter integration used by the coverage reporter config; `TestReporter` installs it on demand when missing. |
+| `jest-junit` | Required. Emits the JUnit XML report (`workdocs/reports/junit/junit-report.xml`) consumed by the Xray/AgileTest teardowns and importer. |
+| `ts-jest` | Required. TypeScript transform configured in `jest.config.cjs`. |
+| `typescript` | Required. Compiler used by `ts-jest` and for type checking. |
+
+Peer dependencies (all optional):
+
+| Peer | Role / rationale | Optionality |
+| --- | --- | --- |
+| `@playwright/test` | Playwright framework adapter (`it` / `expect` proxying). | Optional (`peerDependenciesMeta.optional: true`); required only when the Playwright adapter is selected. |
+| `chartjs-node-canvas` | Chart rendering for `TestReporter.reportGraph` and performance charts. | Optional; installed on demand at runtime. |
+| `json2md` | Markdown table conversion for `TestReporter.reportTable`. | Optional; installed on demand at runtime. |
+| `playwright` | Browser automation backing UI storyboards and CLI storyboard runs. | Optional; loaded only when a storyboard runs. |
+| `vitest` | Vitest framework adapter (`it` / `expect` proxying). | Optional (`peerDependenciesMeta.optional: true`); required only when the Vitest adapter is selected. |
 
 #### Migrating from `@decaf-ts/utils/tests`
 
-`@decaf-ts/utils/tests` remains published, so nothing forces an immediate migration. When you are ready:
+`@decaf-ts/utils` no longer exports a `tests` subpath; the backend testing toolkit now lives
+only here. To migrate:
 
-1. Install the new package (`npm install --save-dev @decaf-ts/for-testing`) and rewrite the
-   imports: `@decaf-ts/utils/tests` → `@decaf-ts/for-testing`. The backend export surface
+1. Install the package (`npm install --save-dev @decaf-ts/for-testing`) and rewrite imports
+   from `@decaf-ts/utils/tests` to `@decaf-ts/for-testing`. The backend export surface
    (`TestReporter`, the jest helpers, `ConsumerRunner`-based orchestration, the performance
-   runner and the teardowns) is unchanged — only the import path moved.
-2. Optionally adopt the new surfaces this package adds: the `ui` namespace and
-   `@decaf-ts/for-testing/ui` subpath (reserved, currently empty but stable), the
-   `VERSION` / `COMMIT` / `FULL_VERSION` / `PACKAGE_NAME` build constants, and the
-   reported-testing API (`it` / `it.report`, `expect`) described above. The same reported
-   API is backported verbatim into the `@decaf-ts/utils/tests` subpath; that subpath carries
-   no `utils -> testing` dependency edge, and `@decaf-ts/for-testing` additionally provides
-   the provider teardowns and the `decaf test report` CLI.
+   runner and the teardowns) is otherwise unchanged.
+2. Adopt the surfaces this package adds: the `@decaf-ts/for-testing/ui` subpath (storyboard and
+   `StoryboardFlow`), the `VERSION` / `COMMIT` / `FULL_VERSION` / `PACKAGE_NAME` build
+   constants, and the reported-testing API (`it` / `it.report`, `expect`) described above.
 
 
 ### How to Use
@@ -118,11 +176,13 @@ npm install --save-dev @decaf-ts/for-testing
 Requires Node >= 20 and npm >= 10. The package ships ESM and CJS builds from the package root,
 plus the `./ui` subpath for the UI testing surface.
 
-The reporting integrations `jest-html-reporters`, `json2md` and `chartjs-node-canvas` are
-declared as optional peer dependencies: they are only needed when you use the corresponding
-reporter features (HTML evidence rendering, markdown tables, charts). When a feature runs
-without its dependency available, the reporter installs it on demand at runtime, so a plain
-install works without pre-declaring anything.
+The package declares ten runtime `dependencies` and five optional `peerDependencies`
+(`@playwright/test`, `chartjs-node-canvas`, `json2md`, `playwright`, `vitest`); the Dependencies
+section in the Description lists every package with its role and optionality. The reporting
+integrations `jest-html-reporters`, `json2md` and `chartjs-node-canvas` are only needed when you
+use the corresponding reporter features (HTML evidence rendering, markdown tables, charts). When a
+feature runs without its optional dependency available, the reporter installs it on demand at
+runtime, so a plain install works without pre-declaring anything.
 
 #### Backend toolkit examples
 
@@ -357,27 +417,34 @@ import { runJestXrayTeardown, runJestAgileTestTeardown } from "@decaf-ts/for-tes
 process.env.ENABLE_XRAY_REPORT = "true";
 await runJestXrayTeardown();
 
-// AgileTest: the upload is skipped without AGILETEST_HOST/AGILETEST_EMAIL/AGILETEST_API_TOKEN
+// AgileTest: the teardown only runs when ENABLE_AGILETEST_REPORT === "true"
+process.env.ENABLE_AGILETEST_REPORT = "true";
 await runJestAgileTestTeardown();
 ```
 
 Both teardowns read the JUnit report (`JUNIT_PATH`) and the evidence root
-(`ASSETS__PATH`/`TEST_REPORTER_STORAGE_PATH`), and always write the import payload locally
-(`workdocs/reports/evidences/tests/xray.json` / `agiletest.json`); the upload only happens
-when the respective credentials are configured.
+(`ASSETS__PATH`/`TEST_REPORTER_STORAGE_PATH`), and—once their flag is enabled—write the import
+payload locally (`workdocs/reports/evidences/tests/xray.json` / `agiletest.json`); the upload
+only happens when the respective credentials are configured. A disabled flag skips the whole
+teardown, including the local payload.
 
 #### UI toolkit surface
 
+UI helpers are available only through the `@decaf-ts/for-testing/ui` subpath (the package root
+does not export a `ui` namespace):
+
 ```typescript
-import { ui } from "@decaf-ts/for-testing";
-import * as ui from "@decaf-ts/for-testing/ui";
+import {
+  StoryboardRunner,
+  applyStoryboardAction,
+  type StoryboardConfig,
+  type StoryboardScenario,
+} from "@decaf-ts/for-testing/ui";
 ```
 
-Both import paths resolve to the same module. No UI helpers exist yet; the surface is stable,
-so helpers added later become available through both paths without a breaking change.
-
-
-
+The subpath exports the Playwright screenshot/guide runner (`StoryboardRunner`, which owns
+isolated browser contexts, screenshots and the Markdown guide) and the standalone flow runner
+described below.
 
 #### Standalone Storyboard workflows
 
@@ -431,6 +498,29 @@ storyboards; it retains isolated contexts, screenshots, and guide generation.
 Workflow definitions must use `runScenario` explicitly, so the screenshot runner
 cannot silently discard their flow.
 
+#### FAQ and known issues
+
+- **Why does `import { ui } from "@decaf-ts/for-testing"` fail?** The root entry point exports
+  only the backend toolkit. Import UI helpers from `@decaf-ts/for-testing/ui` instead.
+- **`frontendTest` / `backendTest` / `expectReport` are not exported.** The Playwright reported
+  fixtures are not part of the published 1.4.0 package; a project builds them with a local
+  harness (for example `for-angular/tests/playwright/graph/graph-reported-harness.ts`) on top of
+  Playwright's own `test`/`expect`. Use `@decaf-ts/for-testing/ui` for storyboards/workflows.
+- **The Xray teardown is skipped with no error.** Check that `ENABLE_XRAY_REPORT=true` is set
+  (and `ENABLE_AGILETEST_REPORT=true` for AgileTest); the flags are exact string comparisons.
+- **Xray upload does not correlate a non-`PTP-` id.** `TEST_KEY_PATTERN` in
+  `src/importer/constants.ts` (re-exported through the `src/testImporter.ts` barrel) is still
+  `/PTP-\d+/i`. The local payload and evidence are still built; report the upstream gap rather
+  than inventing a `PTP-` id.
+- **`src/jestTestImporter.ts` import fails.** The deprecated, unreachable shim was removed when
+  the importer was split into `src/importer/`. Import the importer from the package root or from
+  `src/testImporter.ts`, which re-exports `./importer`.
+- **Which test API should new tests use?** Prefer the reported-testing surface
+  (`it` / `it.report`, `expect(actual).referredToAs(...).to.*`); the legacy
+  `itReportsOnFailure` / `ReportExpect` helpers remain supported and deprecated.
+- **Storyboard workflow exits before its first task.** `StoryboardRunner.runScenario` requires
+  `scenario.flow`; plain screenshot definitions must use `new StoryboardRunner(config).runWithPage(page)`.
+
 
 ### Related
 
@@ -458,7 +548,7 @@ If you have bug reports, questions or suggestions, please [create a new issue](h
 
 ## Contributing
 
-I am grateful for any contributions made to this project. Please read [this](./workdocs/98-Contributing.md) to get started.
+I am grateful for any contributions made to this project. Please read [this](./workdocs/tutorials/Contributing.md) to get started.
 
 ## Supporting
 
